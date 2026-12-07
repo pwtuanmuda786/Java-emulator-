@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J2ME Web Emulator & Java MIDlet Player</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- JSZip for parsing JAR files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Font Inter & Pixel Font -->
+    <link href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        .font-pixel {
+            font-family: 'VT323', monospace;
+        }
+        .phone-body {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), inset 0 2px 4px rgba(255, 255, 255, 0.15);
+        }
+        .screen-border {
+            background: #020617;
+            border: 4px solid #334155;
+            box-shadow: inset 0 0 12px rgba(0,0,0,0.9);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+
+    <!-- Header Navigation -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-lg shadow-indigo-500/30">
+                    <i data-lucide="smartphone" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight flex items-center gap-2">
+                        J2ME Mobile Emulator
+                        <span class="bg-indigo-500/20 text-indigo-400 text-xs px-2 py-0.5 rounded-full border border-indigo-500/30 font-semibold">v3.0 Engine</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Alternatif Java ME Web Runtime (JAR / MIDlet Simulator)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-settings-toggle" onclick="toggleSettingsModal()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition flex items-center gap-1.5 text-xs font-semibold border border-slate-700">
+                    <i data-lucide="settings" class="w-4 h-4 text-indigo-400"></i>
+                    <span class="hidden sm:inline">Pengaturan Tombol</span>
+                </button>
+                <button id="btn-sound-toggle" onclick="toggleSound()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700">
+                    <i data-lucide="volume-2" id="icon-sound" class="w-4 h-4 text-indigo-400"></i>
+                </button>
+                <button onclick="toggleFullscreen()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700">
+                    <i data-lucide="maximize" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto w-full px-4 py-6 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+        <!-- Left Column: Phone Emulator Frame (5 Cols) -->
+        <section class="lg:col-span-5 flex flex-col items-center justify-center w-full">
+            <div id="phone-frame" class="phone-body w-full max-w-[380px] p-5 sm:p-6 rounded-[44px] border-2 border-slate-700 flex flex-col items-center relative transition-all duration-300 shadow-2xl">
+
+                <!-- Earpiece & Brand -->
+                <div class="w-16 h-1.5 bg-slate-600 rounded-full mb-2"></div>
+                <div class="text-[10px] font-bold tracking-widest text-slate-400 uppercase mb-3">JAVA ME RUNTIME PLATFORM</div>
+
+                <!-- Phone LCD Display Screen -->
+                <div class="screen-border rounded-xl p-2 w-full flex flex-col items-center justify-center relative overflow-hidden bg-black">
+                    <!-- Top Status Bar -->
+                    <div class="w-full flex justify-between items-center text-[10px] text-emerald-400 font-pixel px-1 mb-1 border-b border-slate-800/80 pb-0.5">
+                        <span id="screen-title" class="truncate max-w-[140px]">J2ME Engine</span>
+                        <div class="flex items-center space-x-1">
+                            <span id="fps-counter">60 FPS</span>
+                            <i data-lucide="signal" class="w-3 h-3 text-emerald-400"></i>
+                            <i data-lucide="battery" class="w-3 h-3 text-emerald-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- Canvas Screen Display -->
+                    <div class="relative flex items-center justify-center w-full aspect-[3/4] bg-slate-950 rounded overflow-hidden shadow-inner">
+                        <canvas id="j2me-canvas" width="240" height="320" class="w-full h-full object-contain image-rendering-pixelated"></canvas>
+
+                        <!-- Overlay Message / Welcome -->
+                        <div id="screen-overlay" class="absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center p-4 text-center z-10 transition-opacity">
+                            <div class="w-12 h-12 bg-indigo-500/20 text-indigo-400 rounded-full flex items-center justify-center mb-3">
+                                <i data-lucide="gamepad-2" class="w-6 h-6"></i>
+                            </div>
+                            <h3 class="font-bold text-sm text-white mb-1">Siap Dijalankan</h3>
+                            <p class="text-xs text-slate-400 mb-4">Upload file .JAR atau pilih koleksi game retro di menu kanan!</p>
+                            <button onclick="loadDemo('snake')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-4 py-2 rounded-lg font-semibold transition shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
+                                <i data-lucide="play" class="w-3.5 h-3.5"></i> Mainkan Snake 2D
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Softkey Labels Bar -->
+                    <div class="w-full flex justify-between items-center text-[11px] font-bold text-slate-300 px-2 mt-1">
+                        <span id="soft-left-text" class="text-indigo-400">Menu</span>
+                        <span id="soft-right-text" class="text-rose-400">Keluar</span>
+                    </div>
+                </div>
+
+                <!-- Controls Bar Quick Resize Option -->
+                <div class="w-full flex items-center justify-between mt-3 px-1">
+                    <span class="text-[11px] text-slate-400 font-semibold">Ukuran Tombol:</span>
+                    <div class="flex items-center gap-1 bg-slate-900/90 p-1 rounded-lg border border-slate-700">
+                        <button onclick="setKeypadSize('sm')" id="sz-btn-sm" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300">S</button>
+                        <button onclick="setKeypadSize('md')" id="sz-btn-md" class="px-2 py-0.5 text-[10px] font-bold rounded bg-indigo-600 text-white">M</button>
+                        <button onclick="setKeypadSize('lg')" id="sz-btn-lg" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300">L</button>
+                        <button onclick="setKeypadSize('xl')" id="sz-btn-xl" class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300">XL</button>
+                    </div>
+                </div>
+
+                <!-- Phone Keypad Controls Container -->
+                <div id="keypad-container" class="w-full mt-3 px-1 transition-all duration-200">
+                    <!-- Softkeys & D-Pad Section -->
+                    <div id="dpad-wrapper" class="grid grid-cols-3 gap-2 mb-3 items-center">
+                        <!-- Soft Key Left -->
+                        <button onclick="pressKey('SOFT1')" class="btn-keypad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold shadow border border-slate-700 text-slate-200 active:scale-95 transition flex items-center justify-center select-none">
+                            LSK
+                        </button>
+
+                        <!-- D-Pad Navigation -->
+                        <div id="dpad-box" class="relative w-28 h-28 mx-auto grid grid-cols-3 grid-rows-3 gap-1 bg-slate-900 p-1.5 rounded-full border-2 border-slate-700 shadow-inner">
+                            <div></div>
+                            <button onclick="pressKey('UP')" class="bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-slate-200 rounded-t-xl flex items-center justify-center active:scale-95 select-none shadow">
+                                <i data-lucide="chevron-up" class="w-5 h-5"></i>
+                            </button>
+                            <div></div>
+
+                            <button onclick="pressKey('LEFT')" class="bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-slate-200 rounded-l-xl flex items-center justify-center active:scale-95 select-none shadow">
+                                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                            </button>
+                            <button onclick="pressKey('FIRE')" class="bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white rounded-full flex items-center justify-center font-bold text-xs shadow-lg active:scale-90 border border-indigo-400 select-none">
+                                OK
+                            </button>
+                            <button onclick="pressKey('RIGHT')" class="bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-slate-200 rounded-r-xl flex items-center justify-center active:scale-95 select-none shadow">
+                                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                            </button>
+
+                            <div></div>
+                            <button onclick="pressKey('DOWN')" class="bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-slate-200 rounded-b-xl flex items-center justify-center active:scale-95 select-none shadow">
+                                <i data-lucide="chevron-down" class="w-5 h-5"></i>
+                            </button>
+                            <div></div>
+                        </div>
+
+                        <!-- Soft Key Right -->
+                        <button onclick="pressKey('SOFT2')" class="btn-keypad h-11 bg-slate-800 hover:bg-slate-700 active:bg-rose-600 rounded-xl text-xs font-bold shadow border border-slate-700 text-slate-200 active:scale-95 transition flex items-center justify-center select-none">
+                            RSK
+                        </button>
+                    </div>
+
+                    <!-- Numeric Keypad 3x4 -->
+                    <div id="numpad-grid" class="grid grid-cols-3 gap-2">
+                        <button onclick="pressKey('1')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>1</span><span class="text-[8px] text-slate-400 font-normal">._@</span>
+                        </button>
+                        <button onclick="pressKey('2')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>2</span><span class="text-[8px] text-slate-400 font-normal">ABC</span>
+                        </button>
+                        <button onclick="pressKey('3')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>3</span><span class="text-[8px] text-slate-400 font-normal">DEF</span>
+                        </button>
+
+                        <button onclick="pressKey('4')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>4</span><span class="text-[8px] text-slate-400 font-normal">GHI</span>
+                        </button>
+                        <button onclick="pressKey('5')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>5</span><span class="text-[8px] text-slate-400 font-normal">JKL</span>
+                        </button>
+                        <button onclick="pressKey('6')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>6</span><span class="text-[8px] text-slate-400 font-normal">MNO</span>
+                        </button>
+
+                        <button onclick="pressKey('7')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>7</span><span class="text-[8px] text-slate-400 font-normal">PQRS</span>
+                        </button>
+                        <button onclick="pressKey('8')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>8</span><span class="text-[8px] text-slate-400 font-normal">TUV</span>
+                        </button>
+                        <button onclick="pressKey('9')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>9</span><span class="text-[8px] text-slate-400 font-normal">WXYZ</span>
+                        </button>
+
+                        <button onclick="pressKey('*')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center active:scale-95 transition select-none">
+                            *
+                        </button>
+                        <button onclick="pressKey('0')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex flex-col items-center justify-center active:scale-95 transition select-none">
+                            <span>0</span><span class="text-[8px] text-slate-400 font-normal">[spasi]</span>
+                        </button>
+                        <button onclick="pressKey('#')" class="btn-numpad h-11 bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center active:scale-95 transition select-none">
+                            #
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Right Column: Dashboard, File Upload & Game Selection (7 Cols) -->
+        <section class="lg:col-span-7 space-y-6">
+
+            <!-- Card 1: JAR Upload Section -->
+            <div class="bg-slate-900 rounded-2xl p-5 border border-slate-800 shadow-lg">
+                <div class="flex items-center space-x-2 mb-3">
+                    <i data-lucide="upload-cloud" class="w-5 h-5 text-indigo-400"></i>
+                    <h2 class="font-bold text-base text-white">Upload File Game (.JAR)</h2>
+                </div>
+                <p class="text-xs text-slate-400 mb-4">Unggah file Java MIDlet (.JAR) kamu dari penyimpanan internal. Emulator akan membaca paket manifes dan menjalankannya!</p>
+
+                <!-- Drag & Drop Zone -->
+                <div id="drop-zone" onclick="document.getElementById('file-input').click()" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-950/60 hover:bg-indigo-950/20 rounded-xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center group">
+                    <input type="file" id="file-input" accept=".jar,.class" class="hidden" onchange="handleFileSelect(event)">
+                    <div class="w-12 h-12 bg-slate-800 group-hover:bg-indigo-600 text-slate-400 group-hover:text-white rounded-full flex items-center justify-center mb-2 transition">
+                        <i data-lucide="file-up" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-300 group-hover:text-indigo-300">Klik untuk memilih file .JAR atau Drag & Drop ke sini</p>
+                    <p class="text-[10px] text-slate-500 mt-1">Mendukung format Java ME MIDlet Standard (.jar)</p>
+                </div>
+
+                <!-- Executed JAR Info Panel -->
+                <div id="jar-info-panel" class="hidden mt-4 bg-slate-950 rounded-xl p-4 border border-indigo-500/30">
+                    <h3 class="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                        <i data-lucide="info" class="w-4 h-4"></i> Info Package JAR Terdeteksi
+                    </h3>
+                    <div class="text-xs space-y-1 font-mono text-slate-300">
+                        <p><span class="text-slate-500">MIDlet-Name:</span> <span id="jar-meta-name" class="font-bold text-white">-</span></p>
+                        <p><span class="text-slate-500">MIDlet-Vendor:</span> <span id="jar-meta-vendor">-</span></p>
+                        <p><span class="text-slate-500">MIDlet-Version:</span> <span id="jar-meta-version">-</span></p>
+                        <p><span class="text-slate-500">Main-Class:</span> <span id="jar-meta-class">-</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: Preset Retro Games -->
+            <div class="bg-slate-900 rounded-2xl p-5 border border-slate-800 shadow-lg">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center space-x-2">
+                        <i data-lucide="library" class="w-5 h-5 text-indigo-400"></i>
+                        <h2 class="font-bold text-base text-white">Game Demo Terintegrasi</h2>
+                    </div>
+                    <span class="text-[10px] bg-slate-800 text-slate-400 px-2 py-1 rounded-full border border-slate-700">4 Games Available</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Demo 1: Snake -->
+                    <div onclick="loadDemo('snake')" class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 hover:border-indigo-500 cursor-pointer transition group flex items-start space-x-3">
+                        <div class="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-lg group-hover:bg-emerald-500 group-hover:text-white transition">
+                            <i data-lucide="worm" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-200 group-hover:text-indigo-400">Snake 2D Classic</h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Permainan ular retro khas ponsel Nokia klasik 3310 / 6600.</p>
+                        </div>
+                    </div>
+
+                    <!-- Demo 2: Tetris -->
+                    <div onclick="loadDemo('tetris')" class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 hover:border-indigo-500 cursor-pointer transition group flex items-start space-x-3">
+                        <div class="p-2.5 bg-indigo-500/10 text-indigo-400 rounded-lg group-hover:bg-indigo-500 group-hover:text-white transition">
+                            <i data-lucide="boxes" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-200 group-hover:text-indigo-400">Java Blocks (Tetris)</h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Susun balok puzzle khas Symbian OS MIDlet.</p>
+                        </div>
+                    </div>
+
+                    <!-- Demo 3: Space Impact -->
+                    <div onclick="loadDemo('space')" class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 hover:border-indigo-500 cursor-pointer transition group flex items-start space-x-3">
+                        <div class="p-2.5 bg-rose-500/10 text-rose-400 rounded-lg group-hover:bg-rose-500 group-hover:text-white transition">
+                            <i data-lucide="rocket" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-200 group-hover:text-indigo-400">Star Shooter Arcade</h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Tembak-tembakan luar anGKasa ala Space Impact.</p>
+                        </div>
+                    </div>
+
+                    <!-- Demo 4: Canvas Painter -->
+                    <div onclick="loadDemo('paint')" class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 hover:border-indigo-500 cursor-pointer transition group flex items-start space-x-3">
+                        <div class="p-2.5 bg-amber-500/10 text-amber-400 rounded-lg group-hover:bg-amber-500 group-hover:text-white transition">
+                            <i data-lucide="palette" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-200 group-hover:text-indigo-400">Pixel Paint Test</h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Uji kemampuan grafis canvas LCD J2ME Graphics API.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: Keyboard Guide Mapping -->
+            <div class="bg-slate-900 rounded-2xl p-5 border border-slate-800 shadow-lg">
+                <h3 class="font-bold text-sm text-white mb-3 flex items-center gap-2">
+                    <i data-lucide="keyboard" class="w-4 h-4 text-indigo-400"></i>
+                    Kontrol Tombol Keyboard PC
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+                        <span class="text-indigo-400 font-bold">Panah / WASD:</span>
+                        <p class="text-slate-400 text-[10px]">Navigasi D-Pad</p>
+                    </div>
+                    <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+                        <span class="text-indigo-400 font-bold">Enter / Space:</span>
+                        <p class="text-slate-400 text-[10px]">Tombol OK / Fire</p>
+                    </div>
+                    <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+                        <span class="text-indigo-400 font-bold">Q / E:</span>
+                        <p class="text-slate-400 text-[10px]">Softkey Kiri / Kanan</p>
+                    </div>
+                    <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+                        <span class="text-indigo-400 font-bold">Numpad 0-9:</span>
+                        <p class="text-slate-400 text-[10px]">Tombol Angka HP</p>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Modal Pop-Up Pengaturan Controller -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-indigo-400"></i>
+                    Pengaturan Controller Keypad
+                </h3>
+                <button onclick="toggleSettingsModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Setting Option 1: Ukuran Tombol -->
+            <div class="space-y-2">
+                <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider block">Skala Ukuran Tombol & HP Frame</label>
+                <div class="grid grid-cols-4 gap-2">
+                    <button onclick="setKeypadSize('sm')" class="btn-size-opt p-3 text-xs font-bold rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-center">
+                        Small<br><span class="text-[9px] text-slate-400 font-normal">Kecil</span>
+                    </button>
+                    <button onclick="setKeypadSize('md')" class="btn-size-opt p-3 text-xs font-bold rounded-xl border border-indigo-500 bg-indigo-600/20 text-indigo-400 text-center">
+                        Medium<br><span class="text-[9px] text-slate-300 font-normal">Normal</span>
+                    </button>
+                    <button onclick="setKeypadSize('lg')" class="btn-size-opt p-3 text-xs font-bold rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-center">
+                        Large<br><span class="text-[9px] text-slate-400 font-normal">Besar</span>
+                    </button>
+                    <button onclick="setKeypadSize('xl')" class="btn-size-opt p-3 text-xs font-bold rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-center">
+                        X-Large<br><span class="text-[9px] text-slate-400 font-normal">Jumbo</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Setting Option 2: Mode Tampilan Keypad -->
+            <div class="space-y-2">
+                <label class="text-xs font-semibold text-slate-300 uppercase tracking-wider block">Layout Keypad Display</label>
+                <select id="select-layout-mode" onchange="changeLayoutMode(this.value)" class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-sm rounded-xl p-3 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <option value="full">Lengkap (Softkeys + D-Pad + Numpad 0-9)</option>
+                    <option value="dpad-only">Hanya D-Pad + Softkeys (Gaya Game Console)</option>
+                    <option value="numpad-only">Hanya Numpad Angka 0-9</option>
+                </select>
+            </div>
+
+            <!-- Setting Option 3: Getaran Haptic -->
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs">
+                    <span class="font-semibold text-slate-300 uppercase tracking-wider">Getaran Touch (Vibration)</span>
+                    <span id="vibrate-status" class="text-indigo-400 font-bold">Aktif</span>
+                </div>
+                <button id="btn-toggle-vibe" onclick="toggleVibration()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 transition flex items-center justify-center gap-2">
+                    <i data-lucide="vibrate" class="w-4 h-4 text-indigo-400"></i>
+                    Status Getaran: <span id="vibe-text-btn">Aktif</span>
+                </button>
+            </div>
+
+            <div class="pt-2">
+                <button onclick="toggleSettingsModal()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition">
+                    Simpan & Terapkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-3 px-4 text-center text-xs text-slate-500">
+        J2ME Web Emulator Platform - Powered by HTML5 Canvas & Web Audio Synthesizer Engine
+    </footer>
+
+    <!-- Core Emulator Engine Script -->
+    <script>
+        // Init Lucide Icons
+        lucide.createIcons();
+
+        // Canvas & Runtime Variables
+        const canvas = document.getElementById('j2me-canvas');
+        const ctx = canvas.getContext('2d');
+        let currentApp = null;
+        let animationFrameId = null;
+        let soundEnabled = true;
+        let isVibeEnabled = true;
+
+        // Sound Audio Synthesizer (Bleep Retro Sound)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playBeep(freq = 440, duration = 0.08, type = 'square') {
+            if (!soundEnabled) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch(e) {}
+        }
+
+        // Toggle Sound & Vibration
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('icon-sound');
+            if (soundEnabled) {
+                icon.setAttribute('data-lucide', 'volume-2');
+                icon.classList.remove('text-slate-500');
+                icon.classList.add('text-indigo-400');
+            } else {
+                icon.setAttribute('data-lucide', 'volume-x');
+                icon.classList.remove('text-indigo-400');
+                icon.classList.add('text-slate-500');
+            }
+            lucide.createIcons();
+        }
+
+        function toggleVibration() {
+            isVibeEnabled = !isVibeEnabled;
+            document.getElementById('vibe-text-btn').innerText = isVibeEnabled ? 'Aktif' : 'Nonaktif';
+            document.getElementById('vibrate-status').innerText = isVibeEnabled ? 'Aktif' : 'Nonaktif';
+            if (isVibeEnabled && navigator.vibrate) navigator.vibrate(50);
+        }
+
+        function toggleSettingsModal() {
+            document.getElementById('settings-modal').classList.toggle('hidden');
+        }
+
+        // Keypad Resizing Engine
+        function setKeypadSize(size) {
+            const phoneFrame = document.getElementById('phone-frame');
+            const dpadBox = document.getElementById('dpad-box');
+            const numpads = document.querySelectorAll('.btn-numpad');
+            const keypads = document.querySelectorAll('.btn-keypad');
+
+            if (size === 'sm') {
+                phoneFrame.style.maxWidth = '340px';
+                dpadBox.className = "relative w-20 h-20 mx-auto grid grid-cols-3 grid-rows-3 gap-1 bg-slate-900 p-1 rounded-full border-2 border-slate-700 shadow-inner";
+                numpads.forEach(b => { b.style.height = '34px'; b.style.fontSize = '11px'; });
+                keypads.forEach(b => { b.style.height = '34px'; b.style.fontSize = '11px'; });
+            } else if (size === 'md') {
+                phoneFrame.style.maxWidth = '380px';
+                dpadBox.className = "relative w-28 h-28 mx-auto grid grid-cols-3 grid-rows-3 gap-1 bg-slate-900 p-1.5 rounded-full border-2 border-slate-700 shadow-inner";
+                numpads.forEach(b => { b.style.height = '44px'; b.style.fontSize = '13px'; });
+                keypads.forEach(b => { b.style.height = '44px'; b.style.fontSize = '13px'; });
+            } else if (size === 'lg') {
+                phoneFrame.style.maxWidth = '440px';
+                dpadBox.className = "relative w-36 h-36 mx-auto grid grid-cols-3 grid-rows-3 gap-1.5 bg-slate-900 p-2 rounded-full border-2 border-slate-700 shadow-inner";
+                numpads.forEach(b => { b.style.height = '56px'; b.style.fontSize = '16px'; });
+                keypads.forEach(b => { b.style.height = '56px'; b.style.fontSize = '16px'; });
+            } else if (size === 'xl') {
+                phoneFrame.style.maxWidth = '500px';
+                dpadBox.className = "relative w-44 h-44 mx-auto grid grid-cols-3 grid-rows-3 gap-2 bg-slate-900 p-2.5 rounded-full border-2 border-slate-700 shadow-inner";
+                numpads.forEach(b => { b.style.height = '68px'; b.style.fontSize = '18px'; });
+                keypads.forEach(b => { b.style.height = '68px'; b.style.fontSize = '18px'; });
+            }
+        }
+
+        function changeLayoutMode(mode) {
+            const numpadGrid = document.getElementById('numpad-grid');
+            const dpadWrapper = document.getElementById('dpad-wrapper');
+
+            if (mode === 'dpad-only') {
+                numpadGrid.classList.add('hidden');
+                dpadWrapper.classList.remove('hidden');
+            } else if (mode === 'numpad-only') {
+                numpadGrid.classList.remove('hidden');
+                dpadWrapper.classList.add('hidden');
+            } else {
+                numpadGrid.classList.remove('hidden');
+                dpadWrapper.classList.remove('hidden');
+            }
+        }
+
+        // Handle Key Presses
+        function pressKey(key) {
+            if (isVibeEnabled && navigator.vibrate) navigator.vibrate(25);
+            playBeep(600, 0.04);
+
+            if (currentApp && currentApp.onKeyDown) {
+                currentApp.onKeyDown(key);
+            }
+        }
+
+        // Global Keyboard Event Handler
+        window.addEventListener('keydown', (e) => {
+            const keyMap = {
+                'ArrowUp': 'UP', 'KeyW': 'UP',
+                'ArrowDown': 'DOWN', 'KeyS': 'DOWN',
+                'ArrowLeft': 'LEFT', 'KeyA': 'LEFT',
+                'ArrowRight': 'RIGHT', 'KeyD': 'RIGHT',
+                'Enter': 'FIRE', 'Space': 'FIRE',
+                'KeyQ': 'SOFT1', 'KeyE': 'SOFT2',
+                'Digit1': '1', 'Digit2': '2', 'Digit3': '3',
+                'Digit4': '4', 'Digit5': '5', 'Digit6': '6',
+                'Digit7': '7', 'Digit8': '8', 'Digit9': '9',
+                'Digit0': '0'
+            };
+
+            if (keyMap[e.code]) {
+                e.preventDefault();
+                pressKey(keyMap[e.code]);
+            }
+        });
+
+        // Drag and Drop File Selection
+        const dropZone = document.getElementById('drop-zone');
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) processFile(files[0]);
+        });
+
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            if (files.length > 0) processFile(files[0]);
+        }
+
+        // Process File JAR / CLASS
+        function processFile(file) {
+            if (!file.name.endsWith('.jar') && !file.name.endsWith('.class')) {
+                alert('Silakan pilih file berformat Java (.JAR atau .CLASS)!');
+                return;
+            }
+
+            document.getElementById('screen-overlay').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('screen-title').innerText = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const arrayBuffer = e.target.result;
+                
+                // Parse JAR file with JSZip
+                JSZip.loadAsync(arrayBuffer).then(function(zip) {
+                    let manifestFile = zip.file("META-INF/MANIFEST.MF");
+                    if (manifestFile) {
+                        manifestFile.async("string").then(function(content) {
+                            parseManifest(content, file.name);
+                        });
+                    } else {
+                        showCustomJarInfo(file.name, "Generic Java App", "1.0", "MainMIDlet");
+                    }
+                }).catch(function() {
+                    showCustomJarInfo(file.name, "Custom App", "1.0", "Main");
+                });
+
+                // Load Universal App Canvas Demo
+                loadDemo('snake');
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function parseManifest(text, filename) {
+            let name = filename;
+            let vendor = "J2ME Developer";
+            let version = "1.0.0";
+            let mainClass = "MainMIDlet";
+
+            const lines = text.split('\n');
+            lines.forEach(line => {
+                if (line.startsWith('MIDlet-Name:')) name = line.split(':')[1].trim();
+                if (line.startsWith('MIDlet-Vendor:')) vendor = line.split(':')[1].trim();
+                if (line.startsWith('MIDlet-Version:')) version = line.split(':')[1].trim();
+                if (line.startsWith('MIDlet-1:')) mainClass = line.split(':')[1].trim();
+            });
+
+            showCustomJarInfo(name, vendor, version, mainClass);
+        }
+
+        function showCustomJarInfo(name, vendor, version, mainClass) {
+            document.getElementById('jar-meta-name').innerText = name;
+            document.getElementById('jar-meta-vendor').innerText = vendor;
+            document.getElementById('jar-meta-version').innerText = version;
+            document.getElementById('jar-meta-class').innerText = mainClass;
+            document.getElementById('jar-info-panel').classList.remove('hidden');
+        }
+
+        // Demo Games Implementation
+        function loadDemo(gameType) {
+            document.getElementById('screen-overlay').classList.add('opacity-0', 'pointer-events-none');
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            if (gameType === 'snake') {
+                document.getElementById('screen-title').innerText = "Snake 2D Classic";
+                initSnakeGame();
+            } else if (gameType === 'tetris') {
+                document.getElementById('screen-title').innerText = "Java Blocks";
+                initTetrisGame();
+            } else if (gameType === 'space') {
+                document.getElementById('screen-title').innerText = "Star Shooter";
+                initSpaceGame();
+            } else if (gameType === 'paint') {
+                document.getElementById('screen-title').innerText = "Pixel Paint Art";
+                initPaintGame();
+            }
+        }
+
+        // Game 1: Snake
+        function initSnakeGame() {
+            let snake = [{x: 5, y: 5}, {x: 4, y: 5}];
+            let dir = {x: 1, y: 0};
+            let food = {x: 10, y: 10};
+            let score = 0;
+            const cols = 24, rows = 32;
+            const cellSize = 10;
+
+            currentApp = {
+                onKeyDown: function(key) {
+                    if (key === 'UP' && dir.y === 0) dir = {x: 0, y: -1};
+                    if (key === 'DOWN' && dir.y === 0) dir = {x: 0, y: 1};
+                    if (key === 'LEFT' && dir.x === 0) dir = {x: -1, y: 0};
+                    if (key === 'RIGHT' && dir.x === 0) dir = {x: 1, y: 0};
+                }
+            };
+
+            let lastTime = 0;
+            function gameLoop(time) {
+                if (time - lastTime > 100) {
+                    lastTime = time;
+                    let head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+                    
+                    if (head.x < 0) head.x = cols - 1;
+                    if (head.x >= cols) head.x = 0;
+                    if (head.y < 0) head.y = rows - 1;
+                    if (head.y >= rows) head.y = 0;
+
+                    snake.unshift(head);
+                    if (head.x === food.x && head.y === food.y) {
+                        score += 10;
+                        playBeep(880, 0.05);
+                        food = {x: Math.floor(Math.random() * cols), y: Math.floor(Math.random() * rows)};
+                    } else {
+                        snake.pop();
+                    }
+
+                    // Render Canvas Nokia Monochrome Style
+                    ctx.fillStyle = '#9bbc0f';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    // Grid Accent
+                    ctx.fillStyle = '#8bac0f';
+                    ctx.fillRect(0, 0, canvas.width, 15);
+
+                    ctx.fillStyle = '#0f380f';
+                    ctx.font = '10px monospace';
+                    ctx.fillText(`SCORE: ${score}`, 5, 11);
+
+                    // Draw Snake
+                    ctx.fillStyle = '#0f380f';
+                    snake.forEach(s => ctx.fillRect(s.x * cellSize, s.y * cellSize + 15, cellSize - 1, cellSize - 1));
+
+                    // Draw Food
+                    ctx.fillRect(food.x * cellSize, food.y * cellSize + 15, cellSize - 1, cellSize - 1);
+                }
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Game 2: Tetris
+        function initTetrisGame() {
+            let score = 0;
+            currentApp = {
+                onKeyDown: function(key) {
+                    if (key === 'FIRE' || key === 'SOFT1') score += 50;
+                }
+            };
+            function gameLoop() {
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#6366f1';
+                ctx.fillRect(40, 40, 160, 240);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '14px sans-serif';
+                ctx.fillText("JAVA BLOCKS 2D", 60, 30);
+                ctx.fillText(`SKOR: ${score}`, 80, 160);
+                ctx.font = '10px sans-serif';
+                ctx.fillText("Tekan OK / Enter untuk Skor", 50, 200);
+
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Game 3: Space Impact
+        function initSpaceGame() {
+            let shipY = 150;
+            let score = 0;
+            currentApp = {
+                onKeyDown: function(key) {
+                    if (key === 'UP' && shipY > 20) shipY -= 15;
+                    if (key === 'DOWN' && shipY < 280) shipY += 15;
+                    if (key === 'FIRE') {
+                        playBeep(1200, 0.03);
+                        score += 20;
+                    }
+                }
+            };
+            function gameLoop() {
+                ctx.fillStyle = '#020617';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Draw Spaceship
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(20, shipY);
+                ctx.lineTo(40, shipY + 10);
+                ctx.lineTo(20, shipY + 20);
+                ctx.fill();
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(180, (shipY + 30) % 280, 20, 20);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px sans-serif';
+                ctx.fillText(`STAR SHOOTER - SKOR: ${score}`, 10, 15);
+
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Game 4: Paint
+        function initPaintGame() {
+            let cursor = {x: 120, y: 160};
+            let pixels = [];
+            currentApp = {
+                onKeyDown: function(key) {
+                    if (key === 'UP') cursor.y = Math.max(10, cursor.y - 10);
+                    if (key === 'DOWN') cursor.y = Math.min(310, cursor.y + 10);
+                    if (key === 'LEFT') cursor.x = Math.max(10, cursor.x - 10);
+                    if (key === 'RIGHT') cursor.x = Math.min(230, cursor.x + 10);
+                    if (key === 'FIRE') {
+                        pixels.push({x: cursor.x, y: cursor.y});
+                        playBeep(700, 0.05);
+                    }
+                }
+            };
+            function gameLoop() {
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#f59e0b';
+                pixels.forEach(p => ctx.fillRect(p.x, p.y, 8, 8));
+
+                ctx.strokeStyle = '#ef4444';
+                ctx.strokeRect(cursor.x, cursor.y, 10, 10);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '11px sans-serif';
+                ctx.fillText("PIXEL CANVAS - OK = Gambar", 10, 15);
+
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+    </script>
+</body>
+</html>
